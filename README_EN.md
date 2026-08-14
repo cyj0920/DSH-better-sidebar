@@ -1,5 +1,7 @@
 # dsh-better-sidebar
 
+> **🍴 This repository is a fork**: a modified version of [DSH-better-sidebar](https://github.com/omdsh-dev/DSH-better-sidebar) ([DSH plugin store listing](https://dsh.aitreez.com/plugins/1326893710)) — on top of all upstream features it **adds a "Plugin Manager" tab** that lists the currently installed plugins of your profile (install time, built-in / user-installed, source, etc.). See "Recent Updates" and "Features" below.
+
 <!-- Hero (HTML layout) -->
 <div align="center">
   <b style="font-size: 1.15em;">One plugin, one complete workbench</b><br /><br />
@@ -18,6 +20,7 @@ https://github.com/user-attachments/assets/23187822-047e-45cc-b480-fe997bd55b86
 
 ## 🆕 Recent Updates
 
+- **🍴 New in this fork — "Plugin Manager" tab**: the sidebar's + menu gains a "Plugin Manager" page listing every plugin mounted in the current profile, tagged **Built-in (official @deepseek-ai packages) / User-installed**, with **source** (npm registry / GitHub / local path) and **install time**; manual refresh plus an automatic refresh every time the tab opens (the latest info shows up right after installing/upgrading a plugin)
 - **Custom terminal fonts**: font-family + 9–32px size settings on the terminal card, applied live
 - **Side card settings redesign**: grouped container cards, count badges, custom toggles, wider settings dialog
 - **Fix**: blank terminal after expanding the bottom panel on WKWebView (xterm initialized in a zero-size container, [#25](https://github.com/omdsh-dev/DSH-better-sidebar/issues/25))
@@ -37,7 +40,8 @@ https://github.com/user-attachments/assets/23187822-047e-45cc-b480-fe997bd55b86
 - **🔧 Split-pane Workbench**: drag tabs to split/merge panes (cross-panel supported), divider to adjust ratios; one-click collapse/expand both panels from the top-right buttons
 - **🔁 Session Isolation**: layout / tabs / panel states persisted per session, stale state auto-purged; "produced files" open in the sidebar
 - **⚙️ Declarative Settings**: the "Side Cards" settings section renders a registry-driven toggle grid, each item independently switchable; secondary settings (auto-expand, terminal tools, sandbox, etc.) edited in a native dialog via the gear button
-- **🔌 Service API**: exposes `ctx.betterSidebar` — other plugins can register tabs and file viewers (the 7 built-in tabs + 9 viewers share the same service, see [AGENTS.md](./AGENTS.md))
+- **🧩 Plugin Manager** (🍴 new in this fork): a "Plugin Manager" page in the + menu — lists the profile's full plugin stack (bundle composition) with version, description, a **Built-in / User-installed** badge, **source** (npm registry / GitHub / local path) and **install time**; auto-refreshes on every open, manual refresh available
+- **🔌 Service API**: exposes `ctx.betterSidebar` — other plugins can register tabs and file viewers (the 8 built-in tabs + 9 viewers share the same service, see [AGENTS.md](./AGENTS.md))
 - **🌏 i18n**: UI text follows DSH's language setting (zh/en) with live switching, no refresh needed
 
 ## 🚀 Installation

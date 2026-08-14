@@ -1,5 +1,7 @@
 # dsh-better-sidebar
 
+> **🍴 本仓库为 Fork 二次开发版**：基于 [DSH-better-sidebar](https://github.com/omdsh-dev/DSH-better-sidebar)（[DSH 插件商店发布页](https://dsh.aitreez.com/plugins/1326893710)）修改，在原版全部功能基础上**新增「插件管理」标签页**——侧边栏内直接查看当前 profile 已安装的插件（含安装时间、内置/用户安装、来源等信息），详见下方「最近更新」与「功能一览」。
+
 <!-- 头部介绍区（HTML 排版） -->
 <div align="center">
   <b style="font-size: 1.15em;">一个插件，一套完整工作台</b><br /><br />
@@ -18,6 +20,7 @@ https://github.com/user-attachments/assets/23187822-047e-45cc-b480-fe997bd55b86
 
 ## 🆕 最近更新
 
+- **🍴 本 Fork 新增「插件管理」标签页**：侧边栏 + 菜单新增「插件管理」页面——列出当前 profile 已挂载的全部插件，标注 **内置（官方 @deepseek-ai 包）/ 用户安装**，展示**来源**（npm 仓库 / GitHub / 本地路径）与**安装时间**；支持手动刷新，且每次打开标签页自动刷新（安装/升级插件后无需重启即可看到最新信息）
 - **终端自定义字体**：设置页终端卡片新增字体族 + 9–32px 字号设置，实时生效
 - **侧边卡片设置页重构**：分组容器卡片、计数徽标、自定义开关、加宽设置弹窗
 - **修复**：WKWebView 下底部面板展开后终端空白（xterm 零尺寸容器初始化崩溃，[#25](https://github.com/omdsh-dev/DSH-better-sidebar/issues/25)）
@@ -36,7 +39,8 @@ https://github.com/user-attachments/assets/23187822-047e-45cc-b480-fe997bd55b86
 - **🔧 分栏工作台**：拖 Tab 拆分/合并（可跨面板）、分隔线调比例；右上角按钮一键折叠/展开面板
 - **🔁 会话隔离**：布局 / Tab / 面板状态按会话持久化，陈旧状态自动净化；「产出文件」在侧边栏打开
 - **⚙️ 声明式设置**：设置页「侧边卡片」按注册表渲染开关网格，逐项独立开/关；二级设置（自动展开、终端工具、沙箱等）经齿轮弹窗编辑
-- **🔌 服务化**：暴露 `ctx.betterSidebar`，其他插件可注册 tab 与文件预览器（内置 7 tab + 9 viewer 同走一服务，见 [AGENTS.md](./AGENTS.md)）
+- **🧩 插件管理**（🍴 本 Fork 新增）：+ 菜单新增「插件管理」页——展示当前 profile 全部插件（bundle 栈）：版本、描述、**内置 / 用户安装**徽标、**来源**（npm 仓库 / GitHub / 本地路径）与**安装时间**；每次打开自动刷新，也可手动刷新
+- **🔌 服务化**：暴露 `ctx.betterSidebar`，其他插件可注册 tab 与文件预览器（内置 8 tab + 9 viewer 同走一服务，见 [AGENTS.md](./AGENTS.md)）
 - **🌏 多语言**：界面文案跟随 DSH 语言（zh/en）实时切换，无需刷新
 
 ## 🚀 安装
@@ -202,7 +206,7 @@ dsh registry enable dsh-external/dsh-better-sidebar
 
 ## 🔌 服务化：注册 tab 与文件预览器
 
-从 v0.4.0 起暴露 `ctx.betterSidebar` 服务，其他插件可注册侧边栏页面与文件预览器（内置 7 tab + 9 viewer 也走同一服务，吃自己的狗粮）：
+从 v0.4.0 起暴露 `ctx.betterSidebar` 服务，其他插件可注册侧边栏页面与文件预览器（内置 8 tab + 9 viewer 也走同一服务，吃自己的狗粮）：
 
 ```ts
 import type {} from 'dsh-better-sidebar'  // 触发 ctx.betterSidebar 类型合并
