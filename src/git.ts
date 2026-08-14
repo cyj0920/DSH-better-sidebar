@@ -10,6 +10,8 @@
  * user.name/user.email).
  */
 import { spawn } from 'node:child_process'
+import { readdir, stat } from 'node:fs/promises'
+import { join } from 'node:path'
 
 /** A parsed `git status --porcelain=v1 -z` entry. */
 export interface GitStatusEntry {
@@ -135,6 +137,80 @@ export async function isGitRepo(cwd: string): Promise<boolean> {
 export async function repoRoot(cwd: string): Promise<string> {
   const out = await runGit(cwd, ['rev-parse', '--show-toplevel'])
   return out.trim()
+}
+
+/** Directory names the repository scan never descends into (huge/vendored). */
+const REPO_SCAN_SKIP_DIRS = new Set(['node_modules'])
+
+/** Cap on scanned directories (a pathological tree cannot stall the scan). */
+const REPO_SCAN_MAX_DIRS = 2000
+
+/** Default scan depth: the root plus up to 3 levels of subdirectories. */
+export const REPO_SCAN_DEFAULT_DEPTH = 3
+
+/**
+ * Discover every git repository under `root` (the root itself included
+ * when it is a repo), scanning up to `maxDepth` levels of subdirectories.
+ * A directory counts as a repository when it carries a `.git` entry — a
+ * directory (regular repo) or a file (worktree / submodule pointer).
+ *
+ * Scan rules (kept cheap and loop-safe):
+ * - `node_modules` (case-insensitive) is never descended into;
+ * - symbolic links / junctions are never followed (loop protection);
+ * - a directory that IS a repo is reported and NOT descended into (nested
+ *   independent repos are rare; the scan stays bounded);
+ * - hidden directories are checked for `.git` but not descended into.
+ *
+ * The result is sorted lexicographically, with `root` itself first when
+ * it is a repository.
+ */
+export async function discoverRepositories(root: string, maxDepth = REPO_SCAN_DEFAULT_DEPTH): Promise<string[]> {
+  const repos: string[] = []
+  let scanned = 0
+  const hasGitDir = async (dir: string): Promise<boolean> => {
+    try {
+      await stat(join(dir, '.git'))
+      return true
+    } catch {
+      return false
+    }
+  }
+  if (await hasGitDir(root)) {
+    // The root itself is a repo: it is a LEAF — a repository is never
+    // descended into, so a session whose cwd is already a repo keeps the
+    // classic single-repo behavior (no nested scan at all).
+    repos.push(root)
+    return repos
+  }
+  const walk = async (dir: string, depth: number): Promise<void> => {
+    if (depth > maxDepth || scanned >= REPO_SCAN_MAX_DIRS) return
+    let entries
+    try {
+      entries = await readdir(dir, { withFileTypes: true })
+    } catch {
+      return // unreadable directory: skip
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue
+      if (REPO_SCAN_SKIP_DIRS.has(entry.name.toLowerCase())) continue
+      const full = join(dir, entry.name)
+      scanned += 1
+      if (await hasGitDir(full)) {
+        repos.push(full)
+        continue // a repo is a leaf: never descend into a found repo
+      }
+      if (entry.name.startsWith('.')) continue // hidden: checked, not descended
+      await walk(full, depth + 1)
+    }
+  }
+  await walk(root, 1)
+  // Lexicographic order; the root repo (when present) stays first so the
+  // single-repo case behaves exactly like the pre-multi-repo panel.
+  return repos.sort((a, b) => {
+    const aRoot = a === root ? -1 : 0
+    const bRoot = b === root ? -1 : 0
+    return aRoot - bRoot || a.localeCompare(b)
+  })
 }
 
 /** The current branch name (`git rev-parse --abbrev-ref HEAD`; 'HEAD' when detached). */

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve as resolvePath } from 'node:path'
 import { SettingsConflictError, settingsNamespace } from '@deepseek-ai/dsh-settings'
@@ -363,13 +363,26 @@ describe('session cwd resolution over the API route', () => {
     expect(result.value?.cwd).toBe(process.cwd())
   })
 
-  it('prefers the attached session header over the client summary', async () => {
+  it('prefers an explicit client cwd over the attached session header', async () => {
+    // The multi-repo panel targets discovered repo roots BELOW the session
+    // cwd, so an explicit client cwd must win over the session header.
     const route = mount({
       sessions: {
         get: (id) => id === 's-attached' ? { header: { cwd: '/attached-cwd' } } : undefined,
       },
     })
     const result = await invoke(route, 'session.cwd', { sessionId: 's-attached', cwd: '/tmp/summary-cwd' })
+    expect(result.ok).toBe(true)
+    expect(result.value?.cwd).toBe(resolvePath('/tmp/summary-cwd'))
+  })
+
+  it('uses the attached session header when no explicit cwd is given', async () => {
+    const route = mount({
+      sessions: {
+        get: (id) => id === 's-attached' ? { header: { cwd: '/attached-cwd' } } : undefined,
+      },
+    })
+    const result = await invoke(route, 'session.cwd', { sessionId: 's-attached' })
     expect(result.ok).toBe(true)
     expect(result.value?.cwd).toBe('/attached-cwd')
   })
@@ -621,7 +634,6 @@ describe('side card settings routes', () => {
   })
 })
 
-
 describe('agent terminal tool gating', () => {
   it('injects the eight tools only when the side-card setting is enabled (default off)', () => {
     let registered = 0
@@ -682,5 +694,59 @@ describe('agent terminal tool gating', () => {
     expect(registered).toBe(16)
   })
 
+})
 
+
+describe('git repository discovery (multi-repo panel)', () => {
+  it('discovers repos up to 3 levels, skipping node_modules and hidden-non-repos', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-sidebar-repos-'))
+    try {
+      const init = (rel: string): void => {
+        const dir = join(root, rel)
+        mkdirSync(dir, { recursive: true })
+        const run = spawnSync('git', ['init', '-q'], { cwd: dir })
+        if (run.status !== 0) throw new Error(`git init failed in ${dir}`)
+      }
+      init('a')            // depth 1 (root/a)
+      init('b')            // depth 1 (root/b)
+      init('c/d')          // depth 2 (root/c/d)
+      init('e/f/g')        // depth 3 (root/e/f/g) — the scan boundary
+      init('x/y/z/w')      // depth 4 — beyond the default scan
+      init('.hidden')      // hidden dir that IS a repo (checked, found)
+      init('node_modules') // excluded from the scan entirely
+      const found = await git.discoverRepositories(root, 3)
+      expect(found.length).toBe(5)
+      expect(found).toEqual(expect.arrayContaining([
+        resolvePath(join(root, 'a')),
+        resolvePath(join(root, 'b')),
+        resolvePath(join(root, 'c', 'd')),
+        resolvePath(join(root, 'e', 'f', 'g')),
+        resolvePath(join(root, '.hidden')),
+      ]))
+      expect(found).not.toContain(resolvePath(join(root, 'x', 'y', 'z', 'w')))
+      expect(found).not.toContain(resolvePath(join(root, 'node_modules')))
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('reports the root itself first and does not descend into a found repo', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-sidebar-repos-'))
+    try {
+      const init = (dir: string): void => {
+        const run = spawnSync('git', ['init', '-q'], { cwd: dir })
+        if (run.status !== 0) throw new Error(`git init failed in ${dir}`)
+      }
+      init(root)
+      const inner = join(root, 'inner')
+      mkdirSync(inner, { recursive: true })
+      init(inner)
+      const found = await git.discoverRepositories(root, 3)
+      // A root that is itself a repo is a LEAF: reported alone, no descent.
+      expect(found).toEqual([resolvePath(root)])
+      expect(found).not.toContain(resolvePath(inner)) // a repo is a leaf
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })

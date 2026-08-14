@@ -95,19 +95,19 @@ function trustedHostsOf(ctx: Context): string[] {
 }
 
 /**
- * Resolve a session's authoritative working directory. The attached session
- * header wins; while the session is still hydrating from persistence (the
- * web client attaches the current conversation a moment after page load, so
- * the very first sidebar requests can arrive detached) the caller's own
- * list-summary cwd is used; the process cwd is the last resort (blank
- * sessions have no cwd anywhere yet). Never throws for a missing cwd, so
- * explorer/git/terminal work from first paint instead of surfacing
- * "session ... has no working directory".
+ * Resolve a session's working directory. An EXPLICIT caller-provided cwd
+ * wins — the multi-repo source-control panel operates on discovered repo
+ * roots below the session cwd, so git/diff requests must be able to target
+ * them. Without one, the attached session header is authoritative; while
+ * the session is still hydrating from persistence (the web client attaches
+ * the current conversation a moment after page load, so the very first
+ * sidebar requests can arrive detached) the caller's own list-summary cwd
+ * is used; the process cwd is the last resort (blank sessions have no cwd
+ * anywhere yet). Never throws for a missing cwd, so explorer/git/terminal
+ * work from first paint instead of surfacing 'session ... has no working
+ * directory'.
  */
 function sessionCwdOf(ctx: Context, sessionId: string, clientCwd?: string): string {
-  const session = ctx.sessions.get(sessionId)
-  const headerCwd = session?.header.cwd
-  if (headerCwd !== undefined && headerCwd !== '') return headerCwd
   if (clientCwd !== undefined && clientCwd !== '') {
     try {
       return requireAbsolute(clientCwd)
@@ -115,6 +115,9 @@ function sessionCwdOf(ctx: Context, sessionId: string, clientCwd?: string): stri
       throw new SidebarError('bad-request', `invalid working directory "${clientCwd}"`)
     }
   }
+  const session = ctx.sessions.get(sessionId)
+  const headerCwd = session?.header.cwd
+  if (headerCwd !== undefined && headerCwd !== '') return headerCwd
   return process.cwd()
 }
 
@@ -274,6 +277,18 @@ function buildApi(
     'session.cwd': (payload) => {
       const { sessionId, cwd } = cwdOf(payload)
       return { sessionId, cwd, root: rootLabel(cwd), parent: parentOf(cwd) ?? null }
+    },
+    // Discover every git repository under the session cwd (up to
+    // REPO_SCAN_DEFAULT_DEPTH levels, node_modules excluded): the
+    // multi-repo source-control panel lists all of them and targets each
+    // repo root through the explicit-cwd override (see sessionCwdOf).
+    'git.repos': async (payload) => {
+      const { cwd } = cwdOf(payload)
+      const record = payload as { maxDepth?: unknown } | null
+      const maxDepth = typeof record?.maxDepth === 'number' && Number.isInteger(record.maxDepth)
+        ? Math.min(Math.max(record.maxDepth, 1), 5)
+        : git.REPO_SCAN_DEFAULT_DEPTH
+      return { roots: await git.discoverRepositories(cwd, maxDepth) }
     },
     'fs.tree': async (payload) => {
       const { cwd } = cwdOf(payload)

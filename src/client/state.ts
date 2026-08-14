@@ -22,8 +22,23 @@ export type TabType = string
 
 /** What a diff tab shows: a worktree/index change of one path, or one commit's full patch. */
 export type SidebarDiffRef =
-  | { kind: 'worktree'; path: string; staged: boolean; untracked?: boolean }
-  | { kind: 'commit'; hash: string; hashFull: string; subject: string }
+  | {
+      kind: 'worktree'
+      path: string
+      staged: boolean
+      untracked?: boolean
+      /** The owning repository's root (multi-repo panel): diff/file reads
+       *  resolve against it instead of the session cwd. Absent = session cwd. */
+      root?: string
+    }
+  | {
+      kind: 'commit'
+      hash: string
+      hashFull: string
+      subject: string
+      /** The owning repository's root (multi-repo panel). Absent = session cwd. */
+      root?: string
+    }
 
 /** One open tab. `path` carries the file (editor) or is absent (explorer/git);
  *  `diff` carries the change a diff tab shows. */

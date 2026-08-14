@@ -138,6 +138,11 @@ export const api = {
     call<{ ok: true }>('fs.write', scopePayload(scope, { path, content })),
   gitStatus: (scope: SessionScope, signal?: AbortSignal) =>
     call<GitStatusResult>('git.status', scopePayload(scope, {}), signal),
+  /** Discover every git repository under the session cwd (multi-repo panel;
+   *  roots are repo top-levels, the session cwd itself first when a repo).
+   *  An explicit `scope.cwd` targets a different scan root. */
+  gitRepos: (scope: SessionScope, signal?: AbortSignal) =>
+    call<{ roots: string[] }>('git.repos', scopePayload(scope, {}), signal),
   gitDiff: (scope: SessionScope, path: string | undefined, staged: boolean, signal?: AbortSignal) =>
     call<{ diff: string }>('git.diff', scopePayload(scope, { ...(path !== undefined ? { path } : {}), staged }), signal),
   gitStage: (scope: SessionScope, path?: string) =>

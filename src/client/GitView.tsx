@@ -1,12 +1,16 @@
 /**
- * The source-control panel: status list (staged vs unstaged), stage/unstage,
- * commit with a message box, branch switch, and a VSCode-like history — rows
- * carry branch decorations, author and relative time. Clicking a changed
- * file or a history row opens a dedicated diff TAB (see {@link DiffTab}),
- * placed below the git pane on first use. File rows and history rows open a
- * right-click context menu with advanced operations (open in editor, discard,
- * revert, cherry-pick, copy paths/hashes). Refresh is manual + on mount/
- * focus (no file watcher — KISS).
+ * The source-control panel: MULTI-REPO aware — the session working
+ * directory is scanned up to 3 levels deep for every git repository
+ * (node_modules excluded) and the panel lists them all; the selected repo
+ * drives the status list (staged vs unstaged), stage/unstage, commit with a
+ * message box, branch switch, and a VSCode-like history — rows carry branch
+ * decorations, author and relative time. Clicking a changed file or a
+ * history row opens a dedicated diff TAB (see {@link DiffTab}), placed
+ * below the git pane on first use, resolving against the owning repo root.
+ * File rows and history rows open a right-click context menu with advanced
+ * operations (open in editor, discard, revert, cherry-pick, copy
+ * paths/hashes). Refresh is manual + on mount/focus (no file watcher —
+ * KISS).
  */
 import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import {
@@ -86,6 +90,19 @@ export function GitView(props: {
   onOpenDiff: (tab: SidebarTab) => void
 }) {
   const { scope, onOpenFile, onOpenDiff } = props
+
+  /** One discovered repository (root + display label). */
+  interface DiscoveredRepo {
+    root: string
+    label: string
+  }
+  /** All repositories discovered under the session cwd (root first when the
+   *  session cwd itself is a repo — the single-repo case keeps the classic
+   *  behavior of targeting the session cwd directly). */
+  const [repos, setRepos] = useState<DiscoveredRepo[]>([])
+  /** The selected repository root (undefined = session cwd, no repos). */
+  const [repoRoot, setRepoRoot] = useState<string | undefined>(undefined)
+
   const [status, setStatus] = useState<GitStatusResult | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -105,15 +122,43 @@ export function GitView(props: {
   /** The pending destructive action awaiting confirmation. */
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
 
+  /** The scope targeting the selected repo root (falling back to the
+   *  session cwd when no repo is selected) — every git operation below runs
+   *  against the SELECTED repository. */
+  const repoScope: SessionScope = repoRoot !== undefined
+    ? { sessionId: scope.sessionId, cwd: repoRoot }
+    : scope
+
+  /** Discover every repo under the session cwd (up to 3 levels, node_modules
+   *  excluded). Re-runs when the session/cwd changes; the selection resets
+   *  to the first repo (the session cwd itself when it is a repo). */
+  useEffect(() => {
+    let cancelled = false
+    setRepos([])
+    setRepoRoot(undefined)
+    void api.gitRepos(scope)
+      .then((result) => {
+        if (cancelled) return
+        const found = result.roots.map(root => ({
+          root,
+          label: relativeTo(scope.cwd ?? '', root) || baseName(root),
+        }))
+        setRepos(found)
+        if (found.length > 0) setRepoRoot(found[0]!.root)
+      })
+      .catch(() => { if (!cancelled) setRepos([]) })
+    return () => { cancelled = true }
+  }, [scope.sessionId, scope.cwd])
+
   const refresh = useCallback(async (): Promise<void> => {
     setLoading(true)
     setError(null)
     try {
       const [statusResult, branchResult, logResult] = await Promise.all([
-        api.gitStatus(scope),
-        api.gitBranch(scope).catch(() => ({ current: '', names: [] as string[] })),
+        api.gitStatus(repoScope),
+        api.gitBranch(repoScope).catch(() => ({ current: '', names: [] as string[] })),
         // The first history page only; the rest arrives via "load more".
-        api.gitLog(scope, LOG_BATCH, 0).catch(() => [] as GitLogEntry[]),
+        api.gitLog(repoScope, LOG_BATCH, 0).catch(() => [] as GitLogEntry[]),
       ])
       setStatus(statusResult)
       setBranchNames(branchResult.names)
@@ -124,7 +169,7 @@ export function GitView(props: {
     } finally {
       setLoading(false)
     }
-  }, [scope.sessionId, scope.cwd])
+  }, [repoScope.sessionId, repoScope.cwd])
 
   useEffect(() => { void refresh() }, [refresh])
 
@@ -133,7 +178,7 @@ export function GitView(props: {
     if (logLoadingMore || logEnded) return
     setLogLoadingMore(true)
     try {
-      const next = await api.gitLog(scope, LOG_BATCH, logEntries.length)
+      const next = await api.gitLog(repoScope, LOG_BATCH, logEntries.length)
       setLogEntries(entries => [...entries, ...next])
       if (next.length < LOG_BATCH) setLogEnded(true)
     } catch (reason) {
@@ -143,31 +188,33 @@ export function GitView(props: {
     }
   }
 
-  /** The diff tab for one changed file (one tab per path+side; same id = focused). */
+  /** The diff tab for one changed file (one tab per repo+path+side; same id = focused). */
   const openWorktreeDiff = (entry: GitStatusEntry, staged: boolean): void => {
     onOpenDiff({
-      id: `diff:w:${staged ? 's' : 'u'}:${entry.path}`,
+      // The repo root in the id keeps same-named paths in different repos
+      // from colliding (multi-repo panel).
+      id: `diff:w:${repoRoot ?? ''}:${staged ? 's' : 'u'}:${entry.path}`,
       type: 'diff',
       title: baseName(entry.path),
-      diff: { kind: 'worktree', path: entry.path, staged, untracked: isUntracked(entry) },
+      diff: { kind: 'worktree', path: entry.path, staged, untracked: isUntracked(entry), root: repoRoot },
     })
   }
 
-  /** The diff tab for one commit (one tab per commit). */
+  /** The diff tab for one commit (one tab per repo+commit). */
   const openCommitDiff = (entry: GitLogEntry): void => {
     onOpenDiff({
-      id: `diff:c:${entry.hashFull}`,
+      id: `diff:c:${repoRoot ?? ''}:${entry.hashFull}`,
       type: 'diff',
       title: `${entry.hash} ${entry.subject}`,
-      diff: { kind: 'commit', hash: entry.hash, hashFull: entry.hashFull, subject: entry.subject },
+      diff: { kind: 'commit', hash: entry.hash, hashFull: entry.hashFull, subject: entry.subject, root: repoRoot },
     })
   }
 
   const stageEntry = async (entry: GitStatusEntry, staged: boolean): Promise<void> => {
     setBusy(true)
     try {
-      if (staged) await api.gitUnstage(scope, entry.path)
-      else await api.gitStage(scope, entry.path)
+      if (staged) await api.gitUnstage(repoScope, entry.path)
+      else await api.gitStage(repoScope, entry.path)
       await refresh()
     } finally {
       setBusy(false)
@@ -177,8 +224,8 @@ export function GitView(props: {
   const stageAll = async (staged: boolean): Promise<void> => {
     setBusy(true)
     try {
-      if (staged) await api.gitUnstage(scope)
-      else await api.gitStage(scope)
+      if (staged) await api.gitUnstage(repoScope)
+      else await api.gitStage(repoScope)
       await refresh()
     } finally {
       setBusy(false)
@@ -191,7 +238,7 @@ export function GitView(props: {
     setBusy(true)
     setCommitError(null)
     try {
-      await api.gitCommit(scope, message)
+      await api.gitCommit(repoScope, message)
       setCommitMsg('')
       await refresh()
     } catch (reason) {
@@ -206,7 +253,7 @@ export function GitView(props: {
     setBusy(true)
     setCommitError(null)
     try {
-      await api.gitCheckout(scope, branch)
+      await api.gitCheckout(repoScope, branch)
       await refresh()
     } catch (reason) {
       setCommitError(`${t('checkoutError')}: ${reason instanceof Error ? reason.message : String(reason)}`)
@@ -281,6 +328,19 @@ export function GitView(props: {
   return (
     <div className={css.git}>
       <div className={css.gitHeader}>
+        {/* Multi-repo selector: shown when more than one repo was
+            discovered, or when the only repo is nested below the session
+            cwd (so the user sees WHICH repo the panel is showing). */}
+        {(repos.length > 1 || (repos.length === 1 && repoRoot !== undefined && repoRoot !== scope.cwd)) && (
+          <select
+            className={css.gitRepoSelect}
+            value={repoRoot ?? ''}
+            title={t('gitReposTitle')}
+            onChange={(event) => { setRepoRoot(event.target.value) }}
+          >
+            {repos.map(repo => <option key={repo.root} value={repo.root}>{repo.label}</option>)}
+          </select>
+        )}
         <select
           className={css.gitBranchSelect}
           value={status?.branch ?? ''}
@@ -303,7 +363,13 @@ export function GitView(props: {
 
       {loading && <div className={css.gitPlaceholder}>{t('loading')}</div>}
       {!loading && error !== null && <div className={css.gitError}>{error}</div>}
-      {!loading && status !== null && !status.isRepo && (
+      {!loading && error === null && repos.length === 0 && status !== null && !status.isRepo && (
+        <div className={css.gitPlaceholder}>
+          {t('gitReposEmpty')}<br />
+          <span className={css.gitEmptyHint}>{t('gitReposHint')}</span>
+        </div>
+      )}
+      {!loading && status !== null && !status.isRepo && repos.length > 0 && (
         <div className={css.gitPlaceholder}>{t('notRepo')}</div>
       )}
 
@@ -434,12 +500,12 @@ export function GitView(props: {
                   title: t('discardTitle'),
                   description: t('discardDesc', { path: target.entry.path }),
                   confirmLabel: t('discard'),
-                  onConfirm: () => api.gitDiscard(scope, target.entry.path),
+                  onConfirm: () => api.gitDiscard(repoScope, target.entry.path),
                 })
                 return
               }
               if (id === 'relative') {
-                copy(relativeTo(scope.cwd ?? '', target.entry.path))
+                copy(relativeTo(repoScope.cwd ?? '', target.entry.path))
                 return
               }
               if (id === 'absolute') copy(target.entry.path)
@@ -488,7 +554,7 @@ export function GitView(props: {
                   title: t('revertTitle'),
                   description: t('revertDesc', { subject: target.entry.subject }),
                   confirmLabel: t('revertCommit'),
-                  onConfirm: () => api.gitRevert(scope, target.entry.hashFull),
+                  onConfirm: () => api.gitRevert(repoScope, target.entry.hashFull),
                 })
                 return
               }
@@ -497,7 +563,7 @@ export function GitView(props: {
                   title: t('cherryPickTitle'),
                   description: t('cherryPickDesc', { subject: target.entry.subject }),
                   confirmLabel: t('cherryPickCommit'),
-                  onConfirm: () => api.gitCherryPick(scope, target.entry.hashFull),
+                  onConfirm: () => api.gitCherryPick(repoScope, target.entry.hashFull),
                 })
               }
             }}

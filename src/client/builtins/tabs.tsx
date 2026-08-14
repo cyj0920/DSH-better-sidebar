@@ -229,7 +229,9 @@ export function builtinTabs(ctx: Context): readonly TabDescriptor[] {
       dedupeKey: (tab) => tab.id,
       component: ({ scope, tab }) => (
         tab.diff === undefined ? null
-          : <DiffTab sessionId={scope.sessionId} cwd={scope.cwd} diff={tab.diff} />
+          // Multi-repo: a diff opened from a sub-repo carries the repo root;
+          // diff/file reads resolve against it, not the session cwd.
+          : <DiffTab sessionId={scope.sessionId} cwd={tab.diff.root ?? scope.cwd} diff={tab.diff} />
       ),
     },
   ]

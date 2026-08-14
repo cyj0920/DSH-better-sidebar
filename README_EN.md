@@ -21,6 +21,7 @@ https://github.com/user-attachments/assets/23187822-047e-45cc-b480-fe997bd55b86
 ## 🆕 Recent Updates
 
 - **🍴 New in this fork — "Plugin Manager" tab**: the sidebar's + menu gains a "Plugin Manager" page listing every plugin mounted in the current profile, tagged **Built-in (official @deepseek-ai packages) / User-installed**, with **source** (npm registry / GitHub / local path) and **install time**; manual refresh plus an automatic refresh every time the tab opens (the latest info shows up right after installing/upgrading a plugin)
+- **🍴 New in this fork — multi-repo Git panel**: the source-control panel auto-discovers every git repository up to **3 levels** below the session directory (skipping node_modules) and switches between them from a dropdown; diff tabs resolve paths against their owning repo root
 - **Custom terminal fonts**: font-family + 9–32px size settings on the terminal card, applied live
 - **Side card settings redesign**: grouped container cards, count badges, custom toggles, wider settings dialog
 - **Fix**: blank terminal after expanding the bottom panel on WKWebView (xterm initialized in a zero-size container, [#25](https://github.com/omdsh-dev/DSH-better-sidebar/issues/25))
@@ -33,7 +34,7 @@ https://github.com/user-attachments/assets/23187822-047e-45cc-b480-fe997bd55b86
 - **⚡ Client-side Lazy Loading**: only ~325KB core at startup; heavy deps (Office / terminal / editor) load on demand (see `docs/plans/2026-08-12-lazy-chunks-design.md`)
 - **🌐 Browser**: multiple embedded web tabs, back/forward/refresh; pages run in a sandboxed iframe (no access to UI data or local files, rejects local addresses), temporarily unlockable (red warning); sites refusing embedding show a reason panel; external links open in the sidebar by default
 - **💻 Terminal**: xterm.js + node-pty real shell, reconnect with transcript replay; optionally injects `terminal_*` tools for the model; custom font (family + 9–32px size, applied live)
-- **🌿 Git Panel**: real diff + VSCode-style diff tabs, history, right-click to stage/commit/revert etc.
+- **🌿 Git Panel**: real diff + VSCode-style diff tabs, history, right-click to stage/commit/revert etc.; **auto-discovers multiple repositories** (scans up to 3 levels below the session directory, skipping node_modules) and switches from a dropdown
 - **🧩 Background Tasks**: main-session agent topology with click-through to execution records; background tasks on the same page (type badges + exit codes, live-output peek, force-kill)
 - **🪟 Bottom Panel**: an independent second workbench that only squeezes the center output area; auto-opens a terminal on first expand (toggleable)
 - **📱 Mobile**: narrow viewports (<768px) merge into a full-width drawer with the bottom panel's tabs folded into the sidebar; files/links auto-expand the panel
