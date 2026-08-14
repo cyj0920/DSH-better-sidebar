@@ -135,3 +135,13 @@ export const IconGlobeOutline16 = ({ size = 16, className }: IconProps) => (
     <path d="M1.5 8h13M8 1.5c-2.4 1.8-2.4 11.2 0 13M8 1.5c2.4 1.8 2.4 11.2 0 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
   </svg>
 )
+
+/**
+ * Plugin-manager glyph: a puzzle piece with the classic two-prong cut, in
+ * the app's outline style (1.5px stroke, currentColor).
+ */
+export const IconPluginOutline16 = ({ size = 16, className }: IconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M2.5 9.5h2.25c.83 0 1.5-.67 1.5-1.5s-.67-1.5-1.5-1.5H2.5V4.5C2.5 3.4 3.4 2.5 4.5 2.5h2.5v.75a2 2 0 0 0 4 0V2.5h.5c1.1 0 2 .9 2 2v2.75h-.75a1.5 1.5 0 0 0 0 3h.75V13.5a2 2 0 0 1-2 2h-2v-.25a2 2 0 0 0-4 0v.25H4.5a2 2 0 0 1-2-2z" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+  </svg>
+)

@@ -18,6 +18,7 @@ export type SidebarErrorCode =
   | 'job-error'
   | 'settings-rejected'
   | 'settings-conflict'
+  | 'plugins-error'
   | 'internal'
 
 /** One API failure with its wire code and HTTP status. */

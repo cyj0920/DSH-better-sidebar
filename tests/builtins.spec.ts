@@ -1,5 +1,5 @@
 /**
- * Built-in registration tests: the plugin registers 7 tabs and 9 file
+ * Built-in registration tests: the plugin registers 8 tabs and 9 file
  * viewers through the same service external plugins use (dogfooding);
  * the catch-all `code` viewer, the NUL-sniffing `binary-download` viewer,
  * and the html/browser sandbox settings pin the registry's behavior.
@@ -22,11 +22,16 @@ function setup(): { service: ReturnType<typeof createBetterSidebarService>; stor
 }
 
 describe('built-in tab registrations', () => {
-  it('registers the 7 built-in tabs', () => {
+  it('registers the 8 built-in tabs', () => {
     const { service } = setup()
     expect(service.getTabs().map(t => t.id).sort()).toEqual(
-      ['browser', 'diff', 'editor', 'explorer', 'git', 'subagent', 'terminal'],
+      ['browser', 'diff', 'editor', 'explorer', 'git', 'plugins', 'subagent', 'terminal'],
     )
+  })
+
+  it('the plugins tab is single-instance', () => {
+    const { service } = setup()
+    expect(service.getTab('plugins')?.single).toBe(true)
   })
 
   it('editor and diff are hidden from the + menu (opened by file-open / git view)', () => {

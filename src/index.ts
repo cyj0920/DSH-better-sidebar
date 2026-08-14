@@ -12,8 +12,9 @@
  * session's authoritative cwd comes from the session store, and terminal
  * processes are keyed by session.
  */
-import { mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { basename, dirname, extname, isAbsolute, join } from 'node:path'
+import { mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
+import { homedir } from 'node:os'
 import type { IncomingMessage } from 'node:http'
 import { WebSocket, WebSocketServer } from 'ws'
 import type { Context } from './context-types.ts'
@@ -183,6 +184,70 @@ export interface SidebarSettingsFace {
   get(): { value?: unknown; revision?: number }
   /** Merge a patch (revision-guarded) and return the fresh resolved view. */
   update(patch: Record<string, unknown>, expectedRevision?: number): Promise<{ value?: unknown; revision?: number }>
+}
+
+/** One installed profile plugin (the plugins.list wire shape). */
+export interface SidebarPluginInfo {
+  /** Bundle package name ('dsh-better-sidebar', '@deepseek-ai/dsh-base'). */
+  name: string
+  /** Installed version (from node_modules/<name>/package.json). */
+  version?: string
+  /** Package description (the installed package's own). */
+  description?: string
+  /** True for the official @deepseek-ai bundles shipped with the profile. */
+  builtin: boolean
+  /** The dependency spec that installed it ('npm', 'github:owner/repo', 'link:...', 'file:...'). */
+  spec?: string
+  /** Epoch ms of the installed package directory (node_modules/<name> mtime). */
+  installedAt?: number
+}
+
+/**
+ * Locate the dsh profile directory this plugin serves. Candidates, in
+ * order:
+ * 1. process.cwd() — the official `dsh web` boot launches the app tree from
+ *    the profile directory, so the cwd carries a profile package.json
+ *    (`dsh.profile.bundles` present);
+ * 2. every $DSH_HOME/profiles/<name> whose package.json references this
+ *    plugin (bundle stack or dependencies) — covers runners launched from
+ *    another directory (link:/file: installs, IDE launches).
+ * Never throws: an unreadable/missing profile reports undefined.
+ */
+async function findProfileDir(): Promise<string | undefined> {
+  const isProfileRoot = async (dir: string): Promise<boolean> => {
+    try {
+      const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')) as {
+        dsh?: { profile?: { bundles?: unknown } }
+      }
+      return Array.isArray(pkg.dsh?.profile?.bundles)
+    } catch {
+      return false
+    }
+  }
+  if (await isProfileRoot(process.cwd())) return process.cwd()
+  const profilesRoot = join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'profiles')
+  let names: string[] = []
+  try {
+    names = await readdir(profilesRoot)
+  } catch {
+    return undefined
+  }
+  for (const entryName of names) {
+    const dir = resolve(profilesRoot, entryName)
+    try {
+      const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')) as {
+        dependencies?: Record<string, unknown>
+        devDependencies?: Record<string, unknown>
+        dsh?: { profile?: { bundles?: unknown } }
+      }
+      const bundles: unknown[] = Array.isArray(pkg.dsh?.profile?.bundles) ? pkg.dsh.profile.bundles : []
+      const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) }
+      if (bundles.includes(name) || deps[name] !== undefined) return dir
+    } catch {
+      // Not a profile root: keep scanning.
+    }
+  }
+  return undefined
 }
 
 /** Build the API method table bound to the plugin context, pty manager, agent pty registry, and resolved config. */
@@ -370,6 +435,78 @@ function buildApi(
         }
         throw new SidebarError('settings-rejected', error instanceof Error ? error.message : String(error), 400)
       }
+    },
+    // The profile's installed plugin stack (the plugins.list surface):
+    // enumerates the profile's bundle composition (package.json
+    // dsh.profile.bundles) with each package's installed version,
+    // description, dependency spec, install time (node_modules/<name>
+    // directory mtime), and the builtin/user classification (@deepseek-ai
+    // bundles are the official shipped ones; everything else was added by
+    // the user). The profile directory is discovered at request time, so
+    // the data stays accurate across re-installs.
+    'plugins.list': async () => {
+      const profileDir = await findProfileDir()
+      if (profileDir === undefined) return { profileDir: undefined, plugins: [] }
+      let pkg: {
+        dependencies?: Record<string, string>
+        devDependencies?: Record<string, string>
+        dsh?: { profile?: { bundles?: string[] } }
+      }
+      try {
+        pkg = JSON.parse(await readFile(join(profileDir, 'package.json'), 'utf8'))
+      } catch {
+        throw new SidebarError('plugins-error', 'cannot read the profile package.json', 500)
+      }
+      const bundles: string[] = Array.isArray(pkg.dsh?.profile?.bundles) ? pkg.dsh.profile.bundles : []
+      const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) }
+      const plugins: SidebarPluginInfo[] = []
+      // The official bundles (dsh-base / dsh-web-app) are NOT installed into
+      // the profile's own node_modules — the boot resolves them from the
+      // shared $DSH_HOME/profiles/node_modules, so both roots are searched
+      // for version/description/install time.
+      const dshHome = process.env.DSH_HOME ?? join(homedir(), '.dsh')
+      const sharedNodeModules = join(dshHome, 'profiles', 'node_modules')
+      for (const bundle of bundles) {
+        const candidates = [
+          join(profileDir, 'node_modules', bundle, 'package.json'),
+          join(sharedNodeModules, bundle, 'package.json'),
+        ]
+        let version: string | undefined
+        let description: string | undefined
+        let packageDir: string | undefined
+        for (const candidate of candidates) {
+          try {
+            const installed = JSON.parse(await readFile(candidate, 'utf8')) as {
+              version?: string
+              description?: string
+            }
+            version = installed.version
+            description = installed.description
+            packageDir = dirname(candidate)
+            break
+          } catch {
+            // Try the next root.
+          }
+        }
+        let installedAt: number | undefined
+        if (packageDir !== undefined) {
+          try {
+            const info = await stat(packageDir)
+            installedAt = Math.round(info.mtimeMs)
+          } catch {
+            // Missing node_modules entry: no install time.
+          }
+        }
+        plugins.push({
+          name: bundle,
+          version,
+          description,
+          builtin: bundle.startsWith('@deepseek-ai/'),
+          spec: deps[bundle] ?? 'npm',
+          installedAt,
+        })
+      }
+      return { profileDir, plugins }
     },
     // Probe a URL's RESPONSE HEADERS so the sidebar browser can explain an
     // iframe refusal: X-Frame-Options / CSP frame-ancestors are exactly the

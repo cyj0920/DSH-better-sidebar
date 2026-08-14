@@ -217,6 +217,21 @@ export const zh = {
   jobKill: '终止',
   jobKillConfirm: '再次点击确认终止',
   jobKillError: '终止失败',
+  plugins: '插件管理',
+  pluginsRefresh: '刷新',
+  pluginsLoading: '正在读取插件列表…',
+  pluginsLoadFailed: '插件列表加载失败',
+  pluginsEmpty: '暂无已安装的插件',
+  pluginsUnavailable: '未安装',
+  pluginsBuiltin: '内置',
+  pluginsUser: '用户安装',
+  pluginsSource: '来源：',
+  pluginsSourceNpm: 'npm 仓库',
+  pluginsSourceGithub: 'GitHub 仓库',
+  pluginsSourceLocal: '本地路径',
+  pluginsSourceWorkspace: '工作区',
+  pluginsSourceUnknown: '未知来源',
+  pluginsInstalledAt: '安装时间：',
 }
 
 /** The en dictionary (key-set-equal to zh, enforced by the type annotation). */
@@ -427,6 +442,21 @@ export const en: Record<keyof typeof zh, string> = {
   jobKill: 'Kill',
   jobKillConfirm: 'Click again to confirm kill',
   jobKillError: 'Kill failed',
+  plugins: 'Plugins',
+  pluginsRefresh: 'Refresh',
+  pluginsLoading: 'Loading plugin list…',
+  pluginsLoadFailed: 'Failed to load the plugin list',
+  pluginsEmpty: 'No plugins installed',
+  pluginsUnavailable: 'not installed',
+  pluginsBuiltin: 'Built-in',
+  pluginsUser: 'User-installed',
+  pluginsSource: 'Source: ',
+  pluginsSourceNpm: 'npm registry',
+  pluginsSourceGithub: 'GitHub',
+  pluginsSourceLocal: 'local path',
+  pluginsSourceWorkspace: 'workspace',
+  pluginsSourceUnknown: 'unknown',
+  pluginsInstalledAt: 'Installed: ',
 }
 
 /**

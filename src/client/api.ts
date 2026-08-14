@@ -75,6 +75,22 @@ export interface JobOutputResult {
   read: boolean
 }
 
+/** One installed profile plugin (the plugins.list wire shape). */
+export interface SidebarPluginInfo {
+  /** Bundle package name ('dsh-better-sidebar', '@deepseek-ai/dsh-base'). */
+  name: string
+  /** Installed version (from node_modules/<name>/package.json). */
+  version?: string
+  /** Package description (the installed package's own). */
+  description?: string
+  /** True for the official @deepseek-ai bundles shipped with the profile. */
+  builtin: boolean
+  /** The dependency spec that installed it ('npm', 'github:owner/repo', 'link:...', 'file:...'). */
+  spec?: string
+  /** Epoch ms of the installed package directory (node_modules/<name> mtime). */
+  installedAt?: number
+}
+
 async function call<T>(method: string, payload: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   let response: Response
   try {
@@ -186,6 +202,10 @@ export const api = {
    *  check; see the host's browser.probe route). */
   browserProbe: (url: string, signal?: AbortSignal) =>
     call<BrowserProbeResult>('browser.probe', { url }, signal),
+  /** The profile's installed plugin stack (bundles in composition order,
+   *  with version / description / spec / install time / builtin flag). */
+  pluginsList: (signal?: AbortSignal) =>
+    call<{ profileDir?: string; plugins: SidebarPluginInfo[] }>('plugins.list', {}, signal),
 }
 
 /** Absolute URL of the media route for one path (images only). */

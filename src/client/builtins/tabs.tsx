@@ -1,6 +1,6 @@
 /**
- * The 7 built-in tab descriptors: the plugin registers its own pages
- * (explorer / git / terminal / browser / subagent / editor / diff) through
+ * The 8 built-in tab descriptors: the plugin registers its own pages
+ * (explorer / git / terminal / browser / subagent / plugins / editor / diff) through
  * the same {@link BetterSidebarService} external plugins use — eating its
  * own dogfood. The terminal descriptor owns its quota (`TERMINAL_LIMIT`)
  * and mints `terminal:<n>` ids through `createTab`; the browser mints
@@ -18,7 +18,8 @@ import { GitView } from '../GitView.tsx'
 import { DiffTab } from '../DiffTab.tsx'
 import { SubagentView } from '../SubagentView.tsx'
 import { BrowserView } from '../BrowserView.tsx'
-import { IconTerminalOutline16, IconDiffOutline16, IconGlobeOutline16 } from '../icons.tsx'
+import { PluginManagerView } from '../PluginManagerView.tsx'
+import { IconTerminalOutline16, IconDiffOutline16, IconGlobeOutline16, IconPluginOutline16 } from '../icons.tsx'
 import { TERMINAL_FONT_SIZE_MAX, TERMINAL_FONT_SIZE_MIN } from '../../prefs-shared.ts'
 import type { ComponentType } from 'react'
 import type { SessionScope } from '../api.ts'
@@ -59,7 +60,7 @@ function uiTerminalCount(state: SidebarState): number {
     .filter(tab => tab.type === 'terminal' && !isAgentTabId(tab.id)).length
 }
 
-/** The 7 built-in tab descriptors. */
+/** The 8 built-in tab descriptors. */
 export function builtinTabs(ctx: Context): readonly TabDescriptor[] {
   return [
     {
@@ -210,6 +211,14 @@ export function builtinTabs(ctx: Context): readonly TabDescriptor[] {
         patch: { nextBrowser: state.nextBrowser + 1 },
       }),
       component: (props) => <BrowserView {...props} />,
+    },
+    {
+      id: 'plugins',
+      title: () => t('plugins'),
+      icon: (size: number) => <IconPluginOutline16 size={size} />,
+      order: 60,
+      single: true,
+      component: ({ visible }) => <PluginManagerView visible={visible} />,
     },
     {
       id: 'diff',
